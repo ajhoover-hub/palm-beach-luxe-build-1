@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "npm:@supabase/supabase-js@2": "./supabase-mock.ts",
+    "npm:@supabase/supabase-js@2/cors": "./cors-mock.ts",
+    "https://esm.sh/resend@2.0.0": "./resend-mock.ts",
+    "https://deno.land/std@0.190.0/http/server.ts": "./std-server-mock.ts"
+  }
+}
