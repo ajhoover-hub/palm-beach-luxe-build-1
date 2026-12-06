@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "https://deno.land/std@0.190.0/http/server.ts": "./stubs/serve.ts",
+    "https://esm.sh/resend@2.0.0": "./stubs/resend.ts"
+  }
+}
