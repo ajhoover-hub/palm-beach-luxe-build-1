@@ -13,6 +13,7 @@ import {
   Text,
 } from 'npm:@react-email/components@0.0.22'
 import type { TemplateEntry } from './registry.ts'
+import { contactEmail, contactPhone, mailtoHref, telHref } from '../contact-fields.ts'
 
 interface Props {
   fullName?: string
@@ -25,67 +26,71 @@ interface Props {
   investmentRange?: string
 }
 
-const Email = ({ fullName, email, phone, message, projectType, timeline, ownsLot, investmentRange }: Props) => (
-  <Html lang="en" dir="ltr">
-    <Head />
-    <Preview>New contact form submission{fullName ? ` from ${fullName}` : ''}</Preview>
-    <Body style={main}>
-      <Container style={container}>
-        <Text style={eyebrow}>BEAU MONDE BUILDERS</Text>
-        <Heading style={h1}>New Contact Inquiry</Heading>
+const Email = ({ fullName, email: rawEmail, phone: rawPhone, message, projectType, timeline, ownsLot, investmentRange }: Props) => {
+  const email = contactEmail(rawEmail)
+  const phone = contactPhone(rawPhone)
+  return (
+    <Html lang="en" dir="ltr">
+      <Head />
+      <Preview>New contact form submission{fullName ? ` from ${fullName}` : ''}</Preview>
+      <Body style={main}>
+        <Container style={container}>
+          <Text style={eyebrow}>BEAU MONDE BUILDERS</Text>
+          <Heading style={h1}>New Contact Inquiry</Heading>
 
-        <Section style={card}>
-          <Text style={label}>Name</Text>
-          <Text style={value}>{fullName || '—'}</Text>
-
-          <Text style={label}>Email</Text>
-          <Text style={value}>
-            {email ? <Link href={`mailto:${email}`} style={link}>{email}</Link> : '—'}
-          </Text>
-
-          {phone ? (
-            <>
-              <Text style={label}>Phone</Text>
-              <Text style={value}>
-                <Link href={`tel:${phone}`} style={link}>{phone}</Link>
-              </Text>
-            </>
-          ) : null}
-
-          <Text style={label}>Project type</Text>
-          <Text style={value}>{projectType || '—'}</Text>
-
-          {timeline ? (
-            <>
-              <Text style={label}>Timeline</Text>
-              <Text style={value}>{timeline}</Text>
-            </>
-          ) : null}
-
-          {ownsLot ? (
-            <>
-              <Text style={label}>Owns a lot</Text>
-              <Text style={value}>{ownsLot}</Text>
-            </>
-          ) : null}
-
-          <Text style={label}>Investment range</Text>
-          <Text style={value}>{investmentRange?.trim() ? investmentRange : 'Not specified'}</Text>
-        </Section>
-
-        {message ? (
           <Section style={card}>
-            <Text style={label}>Message</Text>
-            <Text style={messageText}>{message}</Text>
-          </Section>
-        ) : null}
+            <Text style={label}>Name</Text>
+            <Text style={value}>{fullName || '—'}</Text>
 
-        <Hr style={hr} />
-        <Text style={footer}>Sent from the Beau Monde Builders contact form.</Text>
-      </Container>
-    </Body>
-  </Html>
-)
+            <Text style={label}>Email</Text>
+            <Text style={value}>
+              {email ? <Link href={mailtoHref(email)} style={link}>{email}</Link> : '—'}
+            </Text>
+
+            {phone ? (
+              <>
+                <Text style={label}>Phone</Text>
+                <Text style={value}>
+                  <Link href={telHref(phone)} style={link}>{phone}</Link>
+                </Text>
+              </>
+            ) : null}
+
+            <Text style={label}>Project type</Text>
+            <Text style={value}>{projectType || '—'}</Text>
+
+            {timeline ? (
+              <>
+                <Text style={label}>Timeline</Text>
+                <Text style={value}>{timeline}</Text>
+              </>
+            ) : null}
+
+            {ownsLot ? (
+              <>
+                <Text style={label}>Owns a lot</Text>
+                <Text style={value}>{ownsLot}</Text>
+              </>
+            ) : null}
+
+            <Text style={label}>Investment range</Text>
+            <Text style={value}>{investmentRange?.trim() ? investmentRange : 'Not specified'}</Text>
+          </Section>
+
+          {message ? (
+            <Section style={card}>
+              <Text style={label}>Message</Text>
+              <Text style={messageText}>{message}</Text>
+            </Section>
+          ) : null}
+
+          <Hr style={hr} />
+          <Text style={footer}>Sent from the Beau Monde Builders contact form.</Text>
+        </Container>
+      </Body>
+    </Html>
+  )
+}
 
 export const template = {
   component: Email,

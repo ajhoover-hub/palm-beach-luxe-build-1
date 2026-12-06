@@ -13,6 +13,7 @@ import {
   Text,
 } from 'npm:@react-email/components@0.0.22'
 import type { TemplateEntry } from './registry.ts'
+import { contactEmail, contactPhone, mailtoHref, telHref } from '../contact-fields.ts'
 
 interface Props {
   fullName?: string
@@ -22,54 +23,58 @@ interface Props {
   message?: string
 }
 
-const Email = ({ fullName, email, phone, style, message }: Props) => (
-  <Html lang="en" dir="ltr">
-    <Head />
-    <Preview>Style Book inquiry{style ? ` — ${style}` : ''}{fullName ? ` from ${fullName}` : ''}</Preview>
-    <Body style={main}>
-      <Container style={container}>
-        <Text style={eyebrow}>BEAU MONDE BUILDERS</Text>
-        <Heading style={h1}>Style Book Inquiry</Heading>
+const Email = ({ fullName, email: rawEmail, phone: rawPhone, style, message }: Props) => {
+  const email = contactEmail(rawEmail)
+  const phone = contactPhone(rawPhone)
+  return (
+    <Html lang="en" dir="ltr">
+      <Head />
+      <Preview>Style Book inquiry{style ? ` — ${style}` : ''}{fullName ? ` from ${fullName}` : ''}</Preview>
+      <Body style={main}>
+        <Container style={container}>
+          <Text style={eyebrow}>BEAU MONDE BUILDERS</Text>
+          <Heading style={h1}>Style Book Inquiry</Heading>
 
-        {style ? (
-          <Section style={highlight}>
-            <Text style={highlightLabel}>Style of Interest</Text>
-            <Text style={highlightValue}>{style}</Text>
-          </Section>
-        ) : null}
-
-        <Section style={card}>
-          <Text style={label}>Name</Text>
-          <Text style={value}>{fullName || '—'}</Text>
-
-          <Text style={label}>Email</Text>
-          <Text style={value}>
-            {email ? <Link href={`mailto:${email}`} style={link}>{email}</Link> : '—'}
-          </Text>
-
-          {phone ? (
-            <>
-              <Text style={label}>Phone</Text>
-              <Text style={value}>
-                <Link href={`tel:${phone}`} style={link}>{phone}</Link>
-              </Text>
-            </>
+          {style ? (
+            <Section style={highlight}>
+              <Text style={highlightLabel}>Style of Interest</Text>
+              <Text style={highlightValue}>{style}</Text>
+            </Section>
           ) : null}
-        </Section>
 
-        {message ? (
           <Section style={card}>
-            <Text style={label}>Note</Text>
-            <Text style={messageText}>{message}</Text>
-          </Section>
-        ) : null}
+            <Text style={label}>Name</Text>
+            <Text style={value}>{fullName || '—'}</Text>
 
-        <Hr style={hr} />
-        <Text style={footer}>Sent from the Beau Monde Builders Style Book.</Text>
-      </Container>
-    </Body>
-  </Html>
-)
+            <Text style={label}>Email</Text>
+            <Text style={value}>
+              {email ? <Link href={mailtoHref(email)} style={link}>{email}</Link> : '—'}
+            </Text>
+
+            {phone ? (
+              <>
+                <Text style={label}>Phone</Text>
+                <Text style={value}>
+                  <Link href={telHref(phone)} style={link}>{phone}</Link>
+                </Text>
+              </>
+            ) : null}
+          </Section>
+
+          {message ? (
+            <Section style={card}>
+              <Text style={label}>Note</Text>
+              <Text style={messageText}>{message}</Text>
+            </Section>
+          ) : null}
+
+          <Hr style={hr} />
+          <Text style={footer}>Sent from the Beau Monde Builders Style Book.</Text>
+        </Container>
+      </Body>
+    </Html>
+  )
+}
 
 export const template = {
   component: Email,

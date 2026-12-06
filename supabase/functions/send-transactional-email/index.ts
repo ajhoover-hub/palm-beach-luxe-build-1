@@ -3,6 +3,7 @@ import { renderAsync } from 'npm:@react-email/components@0.0.22'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { TEMPLATES } from '../_shared/transactional-email-templates/registry.ts'
+import { contactEmail, normalizeContactFields } from '../_shared/contact-fields.ts'
 
 // Configuration baked in at scaffold time — do NOT change these manually.
 // To update, re-run the email domain setup flow.
@@ -100,10 +101,34 @@ Deno.serve(async (req) => {
     )
   }
 
+  const normalizedTemplateData = normalizeContactFields(templateData)
+  if (!normalizedTemplateData) {
+    return new Response(
+      JSON.stringify({ error: 'templateData email and phone must be a single plain address and phone number' }),
+      {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    )
+  }
+  templateData = normalizedTemplateData
+
   // Resolve effective recipient: template-level `to` takes precedence over
   // the caller-provided recipientEmail. This allows notification templates
   // to always send to a fixed address (e.g., site owner from env var).
-  const effectiveRecipient = template.to || recipientEmail
+  let effectiveRecipient = template.to
+  if (!effectiveRecipient && recipientEmail) {
+    effectiveRecipient = contactEmail(recipientEmail)
+    if (!effectiveRecipient) {
+      return new Response(
+        JSON.stringify({ error: 'recipientEmail must be a single plain address' }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      )
+    }
+  }
 
   if (!effectiveRecipient) {
     return new Response(
