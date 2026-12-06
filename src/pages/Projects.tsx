@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { isDialString, PHONE_FORMAT_MESSAGE } from "@/lib/contactFields";
 import { z } from "zod";
 import oceanfront from "@/assets/projects/oceanfront.jpg.asset.json";
 import urbanClassical from "@/assets/projects/urban-classical.jpg.asset.json";
@@ -425,7 +426,12 @@ const inquirySchema = z.object({
   style: z.string().min(1, "Choose a style"),
   name: z.string().trim().min(1, "Name required").max(100),
   email: z.string().trim().email("Valid email required").max(255),
-  phone: z.string().trim().max(40).optional(),
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((value) => value === "" || isDialString(value), PHONE_FORMAT_MESSAGE)
+    .optional(),
   note: z.string().trim().max(600).optional(),
 });
 

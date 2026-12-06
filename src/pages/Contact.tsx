@@ -6,6 +6,7 @@ import { RevealAnimation } from "@/components/RevealAnimation";
 import { SEO } from "@/components/SEO";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { isDialString, PHONE_FORMAT_MESSAGE } from "@/lib/contactFields";
 import { z } from "zod";
 
 const PROJECT_TYPES = ["New custom home", "Renovation", "Addition"] as const;
@@ -25,7 +26,7 @@ const contactSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required"),
   lastName: z.string().trim().min(1, "Last name is required"),
   email: z.string().trim().email("A valid email is required"),
-  phone: z.string().trim(),
+  phone: z.string().trim().refine((value) => value === "" || isDialString(value), PHONE_FORMAT_MESSAGE),
   message: z.string().trim().min(1, "Tell us about your vision"),
   projectType: z.string().refine(
     (value) => (PROJECT_TYPES as readonly string[]).includes(value),
