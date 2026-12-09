@@ -1,7 +1,12 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+
+// A single bare address: no display names, separators, or whitespace that
+// could make the delivered recipient differ from the one checked below.
+const EMAIL_PATTERN = /^[^\s@,;<>()"'\[\]\\]+@[^\s@,;<>()"'\[\]\\]+\.[^\s@,;<>()"'\[\]\\]+$/;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -33,7 +38,7 @@ const handler = async (req: Request): Promise<Response> => {
     const {
       firstName,
       lastName = "",
-      email,
+      email: rawEmail,
       phone,
       message = "",
       style,
@@ -46,11 +51,67 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Validate required fields. Style Book inquiries don't require lastName or message.
     const isStyleBook = source === "style-book";
-    if (!firstName || !email || (!isStyleBook && (!lastName || !message))) {
+    if (!firstName || !rawEmail || (!isStyleBook && (!lastName || !message))) {
       return new Response(
         JSON.stringify({ error: "Missing required fields" }),
         {
           status: 400,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        }
+      );
+    }
+
+    // The address checked against the suppression list is the only one used
+    // for the rest of the request.
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+    if (!EMAIL_PATTERN.test(email)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid email address" }),
+        {
+          status: 400,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        }
+      );
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Missing Supabase environment variables — refusing to send");
+      return new Response(
+        JSON.stringify({ error: "Server configuration error" }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        }
+      );
+    }
+
+    // Fail closed: if suppression status can't be verified, send nothing.
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const { data: suppressed, error: suppressionError } = await supabase
+      .from("suppressed_emails")
+      .select("id")
+      .eq("email", email)
+      .maybeSingle();
+
+    if (suppressionError) {
+      console.error("Suppression check failed — refusing to send", suppressionError);
+      return new Response(
+        JSON.stringify({ error: "Failed to verify suppression status" }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        }
+      );
+    }
+
+    if (suppressed) {
+      console.log("Contact email suppressed for:", email);
+      return new Response(
+        JSON.stringify({ success: false, reason: "email_suppressed" }),
+        {
+          status: 200,
           headers: { "Content-Type": "application/json", ...corsHeaders },
         }
       );
