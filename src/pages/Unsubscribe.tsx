@@ -4,57 +4,68 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { SEO } from "@/components/SEO";
 import { supabase } from "@/integrations/supabase/client";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
-const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
-
-type State = "loading" | "valid" | "already" | "invalid" | "submitting" | "success" | "error";
+type State =
+  | "loading"
+  | "valid"
+  | "already"
+  | "invalid"
+  | "checkFailed"
+  | "submitting"
+  | "success"
+  | "error";
 
 const Unsubscribe = () => {
   const [params] = useSearchParams();
   const token = params.get("token");
   const [state, setState] = useState<State>("loading");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!token) {
       setState("invalid");
       return;
     }
+    let cancelled = false;
+    setState("loading");
     (async () => {
-      try {
-        const res = await fetch(
-          `${SUPABASE_URL}/functions/v1/handle-email-unsubscribe?token=${encodeURIComponent(token)}`,
-          { headers: { apikey: SUPABASE_KEY } }
-        );
-        const json = await res.json();
-        if (!res.ok) {
-          setState("invalid");
-          return;
-        }
-        if (json.reason === "already_unsubscribed") {
-          setState("already");
-          return;
-        }
-        setState(json.valid ? "valid" : "invalid");
-      } catch {
-        setState("invalid");
+      const { data, error } = await supabase.functions.invoke(
+        `handle-email-unsubscribe?token=${encodeURIComponent(token)}`,
+        { method: "GET" }
+      );
+      if (cancelled) return;
+      if (error) {
+        const status = error instanceof FunctionsHttpError ? error.context?.status : undefined;
+        // The function answers 400/404 for missing or unknown tokens; anything else is transient.
+        setState(status === 400 || status === 404 ? "invalid" : "checkFailed");
+        return;
       }
+      if (data?.reason === "already_unsubscribed") {
+        setState("already");
+        return;
+      }
+      setState(data?.valid === true ? "valid" : "invalid");
     })();
-  }, [token]);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, attempt]);
 
   const confirm = async () => {
     if (!token) return;
     setState("submitting");
-    try {
-      const { data, error } = await supabase.functions.invoke("handle-email-unsubscribe", {
-        body: { token },
-      });
-      if (error) throw error;
-      if (data?.reason === "already_unsubscribed") setState("already");
-      else setState("success");
-    } catch {
-      setState("error");
+    const { data, error } = await supabase.functions.invoke("handle-email-unsubscribe", {
+      body: { token },
+    });
+    if (error) {
+      const status = error instanceof FunctionsHttpError ? error.context?.status : undefined;
+      setState(status === 400 || status === 404 ? "invalid" : "error");
+      return;
     }
+    if (data?.reason === "already_unsubscribed") setState("already");
+    else if (data?.success === true) setState("success");
+    else setState("error");
   };
 
   return (
@@ -125,7 +136,24 @@ const Unsubscribe = () => {
               </>
             )}
 
-            {(state === "invalid" || state === "error") && (
+            {(state === "checkFailed" || state === "error") && (
+              <>
+                <h1 className="font-display italic font-light text-4xl md:text-5xl text-foreground mb-6">
+                  Something went wrong
+                </h1>
+                <p className="font-sans text-foreground/70 leading-relaxed mb-10">
+                  We could not update your email preferences right now. Please try again, or reach out to us directly at (561) 646-8992 or aj@bmbpalmbeach.com.
+                </p>
+                <button
+                  onClick={state === "error" ? confirm : () => setAttempt((n) => n + 1)}
+                  className="bg-primary text-primary-foreground px-12 py-5 text-[11px] font-sans tracking-[0.3em] uppercase ring-1 ring-inset ring-accent/30 hover:ring-accent/60 transition-all duration-500"
+                >
+                  Try Again
+                </button>
+              </>
+            )}
+
+            {state === "invalid" && (
               <>
                 <h1 className="font-display italic font-light text-4xl md:text-5xl text-foreground mb-6">
                   Link no longer valid
