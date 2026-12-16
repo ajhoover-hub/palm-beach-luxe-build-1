@@ -3,6 +3,7 @@ import { renderAsync } from 'npm:@react-email/components@0.0.22'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { TEMPLATES } from '../_shared/transactional-email-templates/registry.ts'
+import { canonicalEmail } from '../_shared/email-address.ts'
 
 // Configuration baked in at scaffold time — do NOT change these manually.
 // To update, re-run the email domain setup flow.
@@ -103,9 +104,9 @@ Deno.serve(async (req) => {
   // Resolve effective recipient: template-level `to` takes precedence over
   // the caller-provided recipientEmail. This allows notification templates
   // to always send to a fixed address (e.g., site owner from env var).
-  const effectiveRecipient = template.to || recipientEmail
+  const requestedRecipient = template.to || recipientEmail
 
-  if (!effectiveRecipient) {
+  if (!requestedRecipient) {
     return new Response(
       JSON.stringify({
         error: 'recipientEmail is required (unless the template defines a fixed recipient)',
@@ -117,14 +118,32 @@ Deno.serve(async (req) => {
     )
   }
 
+  // Suppression and unsubscribe rows are keyed by the canonical mailbox, so
+  // every lookup below must use it rather than the caller's spelling.
+  const normalizedEmail = canonicalEmail(requestedRecipient)
+  if (!normalizedEmail) {
+    return new Response(
+      JSON.stringify({ error: 'recipientEmail must be a single email address' }),
+      {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    )
+  }
+  const effectiveRecipient = (requestedRecipient as string).trim()
+
   // Create Supabase client with service role (bypasses RLS)
   const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
-  // 2. Check suppression list (fail-closed: if we can't verify, don't send)
+  // 2. Check suppression list (fail-closed: if we can't verify, don't send).
+  // The lowercased spelling is also checked to match rows stored before
+  // addresses were canonicalized.
+  const suppressionKeys = [...new Set([normalizedEmail, effectiveRecipient.toLowerCase()])]
   const { data: suppressed, error: suppressionError } = await supabase
     .from('suppressed_emails')
     .select('id')
-    .eq('email', effectiveRecipient.toLowerCase())
+    .in('email', suppressionKeys)
+    .limit(1)
     .maybeSingle()
 
   if (suppressionError) {
@@ -160,8 +179,7 @@ Deno.serve(async (req) => {
     )
   }
 
-  // 3. Get or create unsubscribe token (one token per email address)
-  const normalizedEmail = effectiveRecipient.toLowerCase()
+  // 3. Get or create unsubscribe token (one token per canonical mailbox)
   let unsubscribeToken: string
 
   // Check for existing token for this email

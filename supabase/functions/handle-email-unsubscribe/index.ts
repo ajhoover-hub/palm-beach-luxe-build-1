@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { suppressionKey } from '../_shared/email-address.ts'
 
 function jsonResponse(data: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -107,7 +108,7 @@ Deno.serve(async (req) => {
   const { error: suppressError } = await supabase
     .from('suppressed_emails')
     .upsert(
-      { email: tokenRecord.email.toLowerCase(), reason: 'unsubscribe' },
+      { email: suppressionKey(tokenRecord.email), reason: 'unsubscribe' },
       { onConflict: 'email' },
     )
 
