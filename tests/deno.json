@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "npm:react@18.3.1"
+  },
+  "imports": {
+    "npm:@supabase/supabase-js@2": "./support/supabase-stub.ts"
+  }
+}
