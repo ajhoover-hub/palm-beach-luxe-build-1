@@ -113,6 +113,42 @@ Deno.serve(async (req) => {
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
+  // Suppression is checked at enqueue time too, but a recipient can unsubscribe,
+  // bounce, or complain while their mail is still queued, so the worker must
+  // re-check right before each send. Returns null when the lookup fails so the
+  // caller can fail closed.
+  const isRecipientSuppressed = async (recipient: unknown): Promise<boolean | null> => {
+    if (typeof recipient !== 'string' || !recipient.trim()) return true
+    const candidates = Array.from(
+      new Set([recipient.toLowerCase(), recipient.trim().toLowerCase()])
+    )
+
+    const { data: suppressed, error: suppressionError } = await supabase
+      .from('suppressed_emails')
+      .select('id')
+      .in('email', candidates)
+      .limit(1)
+    if (suppressionError) {
+      console.error('Suppression check failed', { error: suppressionError })
+      return null
+    }
+    if (suppressed?.length) return true
+
+    // A used unsubscribe token blocks delivery even if the suppressed_emails
+    // write that should follow it failed.
+    const { data: usedTokens, error: tokenError } = await supabase
+      .from('email_unsubscribe_tokens')
+      .select('id')
+      .in('email', candidates)
+      .not('used_at', 'is', null)
+      .limit(1)
+    if (tokenError) {
+      console.error('Unsubscribe token check failed', { error: tokenError })
+      return null
+    }
+    return Boolean(usedTokens?.length)
+  }
+
   // 1. Check rate-limit cooldown and read queue config
   const { data: state } = await supabase
     .from('email_send_state')
@@ -243,6 +279,36 @@ Deno.serve(async (req) => {
           })
           if (dupDelError) {
             console.error('Failed to delete duplicate message from queue', { queue, msg_id: msg.msg_id, error: dupDelError })
+          }
+          continue
+        }
+      }
+
+      if (queue === 'transactional_emails') {
+        const suppressed = await isRecipientSuppressed(payload.to)
+        if (suppressed === null) {
+          // Leave the message invisible until VT expires; retried next cycle
+          // and dropped by the TTL check if the lookup keeps failing.
+          continue
+        }
+        if (suppressed) {
+          console.log('Dropping queued email for suppressed recipient', {
+            queue,
+            msg_id: msg.msg_id,
+            message_id: payload.message_id,
+          })
+          await supabase.from('email_send_log').insert({
+            message_id: payload.message_id,
+            template_name: payload.label || queue,
+            recipient_email: payload.to,
+            status: 'suppressed',
+          })
+          const { error: supDelError } = await supabase.rpc('delete_email', {
+            queue_name: queue,
+            message_id: msg.msg_id,
+          })
+          if (supDelError) {
+            console.error('Failed to delete suppressed message from queue', { queue, msg_id: msg.msg_id, error: supDelError })
           }
           continue
         }
