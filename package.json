@@ -8,7 +8,8 @@
     "build": "vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:functions": "deno test --allow-env --allow-read --allow-net --config tests/deno.json tests/"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
